@@ -238,6 +238,7 @@ def start_mission():
     main_frame.pack(fill="both", expand=True)
     global running
     running = True
+    pause_button.config(text="Pause")
     tick()
 
 tk.Button(start_frame, text="Start Mission", font=("Lucida Console", 14, "bold"), width=20,
