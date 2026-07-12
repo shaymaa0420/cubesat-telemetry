@@ -22,14 +22,41 @@ solar_wind = 400.0
 debris_distance = 50.0
 radiation = 5.0
 
+skip_drift = {"battery": False, "temperature": False, "signal": False,
+              "solar_wind": False, "debris_distance": False, "radiation": False}
+
 def update_telemetry():
     global battery, temperature, signal, solar_wind, debris_distance, radiation
-    battery -= random.uniform(0.5, 2.0)
-    temperature += random.uniform(-1.5, 1.5)
-    signal += random.uniform(-3.0, 3.0)
-    solar_wind += random.uniform(-15.0, 15.0)
-    debris_distance += random.uniform(-2.0, 2.0)
-    radiation += random.uniform(-0.5, 0.5)
+
+    if skip_drift["battery"]:
+        skip_drift["battery"] = False
+    else:
+        battery -= random.uniform(0.5, 2.0)
+
+    if skip_drift["temperature"]:
+        skip_drift["temperature"] = False
+    else:
+        temperature += random.uniform(-1.5, 1.5)
+
+    if skip_drift["signal"]:
+        skip_drift["signal"] = False
+    else:
+        signal += random.uniform(-3.0, 3.0)
+
+    if skip_drift["solar_wind"]:
+        skip_drift["solar_wind"] = False
+    else:
+        solar_wind += random.uniform(-15.0, 15.0)
+
+    if skip_drift["debris_distance"]:
+        skip_drift["debris_distance"] = False
+    else:
+        debris_distance += random.uniform(-2.0, 2.0)
+
+    if skip_drift["radiation"]:
+        skip_drift["radiation"] = False
+    else:
+        radiation += random.uniform(-0.5, 0.5)
 
     battery = max(0, min(100, battery))
     signal = max(0, min(100, signal))
@@ -47,16 +74,22 @@ def set_value(metric, new_value):
         return
     if metric == "battery":
         battery = max(0, min(100, new_value))
+        skip_drift["battery"] = True
     elif metric == "temperature":
         temperature = max(-20, min(70, new_value))
+        skip_drift["temperature"] = True
     elif metric == "signal":
         signal = max(0, min(100, new_value))
+        skip_drift["signal"] = True
     elif metric == "solarwind":
         solar_wind = max(250, min(900, new_value))
+        skip_drift["solar_wind"] = True
     elif metric == "debris":
         debris_distance = max(0, min(100, new_value))
+        skip_drift["debris_distance"] = True
     elif metric == "radiation":
         radiation = max(0, min(50, new_value))
+        skip_drift["radiation"] = True
 
 
 def force_anomaly(choice):
@@ -174,7 +207,6 @@ cycle_count = 0
 current_score = 100
 current_status = "STABLE"
 running = False
-MAX_CYCLES = 20
 
 #BACKGROUND IMAGES
 
@@ -282,6 +314,20 @@ score_label = tk.Label(dashboard_frame, text="", fg="lime", bg="#0d1117",
                         font=("Consolas", 13, "bold"))
 score_label.pack(pady=5)
 
+safe_ranges_text = (
+    "Safe Ranges:\n"
+    "Battery: above 50%\n"
+    "Temperature: 5°C to 28°C\n"
+    "Signal: above 60%\n"
+    "Solar Wind: below 500 km/s\n"
+    "Debris Distance: above 15 km\n"
+    "Radiation: below 10 mrad/h"
+)
+
+safe_ranges_label = tk.Label(dashboard_frame, text=safe_ranges_text, fg=TEXT_WHITE, bg="#0d1117",
+                              font=("Consolas", 9), justify="left")
+safe_ranges_label.pack(pady=5)
+
 #PAUSE & STOP
 
 control_frame = tk.Frame(dashboard_frame, bg="#0d1117")
@@ -314,10 +360,6 @@ def tick():
     if not running:
         return
 
-    if cycle_count >= MAX_CYCLES:
-        show_report_window()
-        return
-
     cycle_count += 1
 
     update_telemetry()
@@ -327,7 +369,7 @@ def tick():
     log_anomalies(cycle_count, anomalies)
 
     readout_label.config(text=(
-        f"Cycle: {cycle_count} / {MAX_CYCLES}\n"
+        f"Cycle: {cycle_count}\n"
         f"Battery: {battery:.1f}%\n"
         f"Temperature: {temperature:.1f}°C\n"
         f"Signal: {signal:.1f}%\n"
@@ -375,21 +417,60 @@ set_frame.pack(pady=5)
 
 tk.Label(set_frame, text="Set a value:", fg=TEXT_WHITE, bg="#0d1117").pack()
 
-metric_entry = tk.Entry(set_frame, width=15)
-metric_entry.insert(0, "battery")
-metric_entry.pack(pady=2)
+metric_ranges = {
+    "battery": "Range: 0 to 100",
+    "temperature": "Range: -20 to 70",
+    "signal": "Range: 0 to 100",
+    "solarwind": "Range: 250 to 900",
+    "debris": "Range: 0 to 100",
+    "radiation": "Range: 0 to 50"
+}
 
-value_entry = tk.Entry(set_frame, width=15)
-value_entry.insert(0, "50")
+metric_var = tk.StringVar(value="battery")
+
+value_entry = tk.Entry(set_frame, width=15, fg="gray")
 value_entry.pack(pady=2)
 
-def handle_set_button():
-    metric = metric_entry.get().strip().lower()
-    value = value_entry.get().strip()
-    set_value(metric, value)
+def update_placeholder(*args):
+    value_entry.delete(0, tk.END)
+    value_entry.insert(0, metric_ranges.get(metric_var.get(), ""))
+    value_entry.config(fg="gray")
 
-tk.Button(set_frame, text="Set Value", font=("Lucida Console", 11, "bold"), width=15, height=2,
-          bg=BUTTON_BLUE, fg="black", command=handle_set_button).pack(pady=8)
+def on_value_focus_in(event):
+    if value_entry.get() == metric_ranges.get(metric_var.get(), ""):
+        value_entry.delete(0, tk.END)
+        value_entry.config(fg="black")
+
+def on_value_key(event):
+    value_entry.config(fg="black")
+
+def on_value_key_release(event):
+    if value_entry.get().strip() == "":
+        update_placeholder()
+
+metric_dropdown = tk.OptionMenu(set_frame, metric_var, *metric_ranges.keys(), command=lambda _: update_placeholder())
+metric_dropdown.config(width=13, bg=BUTTON_BLUE, fg="black")
+metric_dropdown.pack(pady=2)
+
+value_entry.bind("<FocusIn>", on_value_focus_in)
+value_entry.bind("<Key>", on_value_key)
+value_entry.bind("<KeyRelease>", on_value_key_release)
+update_placeholder()
+
+def handle_set_button():
+    metric = metric_var.get().strip().lower()
+    value = value_entry.get().strip()
+    if value == "" or value == metric_ranges.get(metric, ""):
+        return
+    set_value(metric, value)
+    set_value_button.config(bg="green")
+    action_status_label.config(text="Setting for next cycle")
+    root.after(600, lambda: set_value_button.config(bg=BUTTON_BLUE))
+    root.after(2000, lambda: action_status_label.config(text=""))
+
+set_value_button = tk.Button(set_frame, text="Set Value", font=("Lucida Console", 11, "bold"), width=15, height=2,
+          bg=BUTTON_BLUE, fg="black", command=handle_set_button)
+set_value_button.pack(pady=8)
 
 
 #EVENT LOG & MISSION REPORT
@@ -414,6 +495,27 @@ def reset_mission():
 
     main_frame.pack_forget()
     start_frame.pack(fill="both", expand=True)
+
+
+def show_score_reference():
+    ref_win = tk.Toplevel(root)
+    ref_win.title("Health Score Reference")
+    ref_win.geometry("350x250")
+    ref_win.configure(bg="#0d1117")
+
+    ref_text = (
+        "MISSION HEALTH SCORE REFERENCE\n\n"
+        "EXCELLENT   80 - 100\n"
+        "MODERATE    50 - 79\n"
+        "POOR        25 - 49\n"
+        "CRITICAL    0 - 24"
+    )
+
+    tk.Label(ref_win, text=ref_text, fg=TEXT_WHITE, bg="#0d1117",
+             font=("Consolas", 12), justify="left").pack(pady=20, padx=20)
+
+    tk.Button(ref_win, text="Close", bg=BUTTON_BLUE, fg="black",
+              command=ref_win.destroy).pack(pady=10)
 
 
 def show_report_window():
@@ -460,7 +562,10 @@ def show_report_window():
         report_win.destroy()
         reset_mission()
 
+    tk.Button(report_win, text="View Score Reference", bg=BUTTON_BLUE, fg="black",
+              command=show_score_reference).pack(pady=5)
+
     tk.Button(report_win, text="Close", bg=BUTTON_BLUE, fg="black",
-              command=close_and_reset).pack(pady=10)
+              command=close_and_reset).pack(pady=5)
 
 root.mainloop()
