@@ -1,6 +1,5 @@
 #The CubeSat Telemetry Dashboard
 #vsHacks 2026
-#By Shaymaa Mourchid
 
 import tkinter as tk
 from PIL import Image, ImageTk
